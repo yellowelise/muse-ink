@@ -1,5 +1,6 @@
 // Host tests use the same cJSON source as ESP-IDF and the production parser.
 #include "ink_commands.hpp"
+#include "ink_actions.hpp"
 #include <cassert>
 #include <cstdio>
 
@@ -33,5 +34,47 @@ int main() {
     assert(encode(get(get(reply.get(), "payload"), "checked")) == R"(["a","c"])");
     reply.reset(commandReply(R"({"mode":"ask","items":["sì","no"],"answer":1})", false, 22, 44, now));
     assert(str(get(reply.get(), "payload"), "selected") == "sì");
-    puts("Muse Ink commands OK");
+    ink::Editor ed;
+    ed.open(ink::Screen::Message);
+    ed.type(240, 480);
+    ed.type(20, 200);
+    ed.type(40, 480);
+    ed.type(112, 370);
+    assert(ed.message == "Qè");
+    ed.type(900, 480);
+    assert(ed.message == "Q");
+    ed.suggest("Un suggerimento");
+    ed.type(650, 480);
+    assert(ed.draft().empty());
+    ed.type(650, 480);
+    assert(ed.draft() == "Un suggerimento" && ed.message == "Q");
+    ed.open(ink::Screen::Note);
+    for (int i = 0; i < 130; ++i)
+        ed.type(50, 200);
+    assert(ed.note.size() == ink::limit && ed.message == "Q");
+    ed.type(960, 250);
+    ed.type(-1, 245);
+    assert(ed.note.size() == ink::limit);
+    auto question = parse(R"({"mode":"ask","title":"Caffè?","items":["Sì","No"],"answer":1})");
+    assert(ink::suggestion(3, question.get()).find("Sì") != string::npos);
+    for (int i : {2, 3, 4}) {
+        string message = ink::suggestion(i, question.get());
+        auto body = parse(ink::chatBody("gadget-test", message));
+        assert(str(body.get(), "node_id") == "gadget-test" && str(body.get(), "message").find(message) == 0);
+    }
+    assert(ink::chatBody("", "Ciao").empty());
+    assert(ink::chatBody("node", "   ").empty());
+    assert(ink::chatBody("node", string(109, 'a')).empty());
+    ink::Turn turn;
+    assert(!turn.queue("Domanda", false, 10) && turn.state == ink::Delivery::Offline);
+    assert(turn.tick(40) && turn.state == ink::Delivery::Idle);
+    assert(turn.queue("Domanda", true, 90) && !turn.queue("Duplicato", true, 91));
+    turn.state = ink::Delivery::Sending;
+    turn.finish(200, R"({"result":{"message_id":"one"}})", 100);
+    assert(turn.state == ink::Delivery::Waiting && !turn.tick(189));
+    assert(turn.tick(190) && !turn.busy());
+    turn.state = ink::Delivery::Sending;
+    turn.finish(200, "{}", 300);
+    assert(turn.state == ink::Delivery::Unknown);
+    puts("Muse Ink commands and interactions OK");
 }

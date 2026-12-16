@@ -8,11 +8,19 @@ Un compagno da scrivania per **M5Paper originale**, con comandi nativi per Meta 
 
 ## Sul Paper
 
-- **Stanza** mostra Ink. Tocca **Pagina** o la stanza per tornare agli appunti. Dopo cinque minuti senza interazioni una nota, lista o domanda lascia spazio alla stanza.
-- **Aggiorna** richiede la sincronizzazione. Normalmente il Paper contatta il server ogni 15 secondi e aggiorna l'orologio al cambio di minuto.
-- **Collega** mostra MAC e codice monouso. Inseriscili sul pannello entro tre minuti. Un nuovo abbinamento web sostituisce la sessione precedente. La rotellina, nelle due direzioni, richiama la stanza o l'abbinamento.
-- Tocca le voci di una checklist per spuntarle. Tocca una risposta per selezionarla. Il timer indica i minuti rimasti.
+- **Chiedi a Muse** apre il menu. Prova **Due idee per una pausa**, verifica il testo e tocca **Invia a Muse**. Quando appare la domanda, tocca una risposta e poi **Invia scelta**. Puoi cambiare il messaggio prima di confermare con **Invia a Muse**.
+- **Scrivi** apre la tastiera. Hai 108 caratteri, **123 +** per cifre e accenti, **Maiusc**, **Cancella** e **Svuota**. Subito dopo aver svuotato il campo puoi recuperare il testo con **Ripristina**. Le bozze di messaggio libero e nota rimangono in RAM fino all'invio, al salvataggio o al riavvio. I suggerimenti modificabili hanno un campo separato.
+- **Organizza la giornata** propone a Muse di creare una checklist. Tocca le voci per spuntarle. Con **Prossimo passo** puoi chiedere a Muse di leggere la pagina e tener conto delle spunte.
+- Nel menu, **Nuova nota** e **Timer rapido** sostituiscono la pagina e si sincronizzano con la scrivania web. Funzionano anche senza Muse. Scegli 5, 15, 25 o 45 minuti per avviare subito il timer, dopo la sincronizzazione iniziale dell'orologio.
+- **Stanza** mostra Ink. Tocca il gatto per aprire il menu o **Pagina** per tornare agli appunti. Dopo cinque minuti di inattività una nota, lista o domanda lascia spazio alla stanza. Le due direzioni della rotellina richiamano stanza e menu. Nel menu e sulla tastiera tornano indietro.
+- Nel menu, **Aggiorna** richiede la sincronizzazione e **Collega** mostra MAC e codice monouso. Inseriscili sul pannello entro tre minuti. Un nuovo abbinamento web sostituisce la sessione precedente.
 - Le indicazioni **MUSE** e **CLOUD** mostrano due connessioni indipendenti. Il pannello web funziona anche prima dell'abbinamento a Muse.
+
+### Quando parte un messaggio
+
+Solo **Invia a Muse** spedisce il testo alla chat dell'account Muse abbinato. La selezione di una risposta e le spunte aggiornano la pagina sincronizzata, leggibile da Muse con `paper.read`. Il firmware aggiunge al messaggio istruzioni per mostrare la risposta sul Paper e usa `POST /chat/stream` nella sessione SDK del dispositivo. Il testo della bozza resta fuori dal backend Muse Ink. Le pagine mostrate, comprese le risposte di Muse, seguono la normale sincronizzazione.
+
+Il Paper segnala l'invio quando riceve un identificativo del messaggio e aspetta una nuova pagina dal gadget. Se dopo 90 secondi non arriva una pagina o l'invio risulta incerto, controlla la chat Muse prima di riprovare. Non ci sono reinvii automatici né lettura della cronologia della chat.
 
 ## Abbinamento a Muse
 

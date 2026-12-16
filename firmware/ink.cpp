@@ -21,7 +21,13 @@
 #include "psa/crypto.h"
 
 #include "ink_commands.hpp"
+#include "ink_actions.hpp"
 #include "ink_vm.hpp"
+extern "C" {
+#include "identity.h"
+}
+using ink::Delivery;
+using ink::Screen;
 static string hexOf(const uint8_t *bytes, int n) {
     const char *digits = "0123456789abcdef";
     string result;
@@ -67,6 +73,8 @@ static string mac, deviceKey;
 static const string home =
     R"({"mode":"home","title":"Ciao, sono Ink.","mood":"happy","text":"Tocca Collega per aprire il tuo spazio."})";
 struct Desk {
+    ink::Editor editor;
+    ink::Turn turn;
     string page = home, mutation, code, pair;
     string requested, painted;
     int64_t expires = 0, activity = 0;
@@ -77,7 +85,7 @@ struct Desk {
 static Desk desk;
 static std::mutex guard;
 using Lock = std::lock_guard<std::mutex>;
-static TaskHandle_t network;
+static TaskHandle_t network, messenger;
 static void wake() {
     if (network)
         xTaskNotifyGive(network);
@@ -90,6 +98,15 @@ static void change(const string &next) {
     desk.room = false;
     desk.redraw = true;
     wake();
+}
+static void incoming(const string &next) {
+    change(next);
+    if (desk.turn.state == Delivery::Waiting || desk.turn.state == Delivery::Unknown ||
+        desk.turn.state == Delivery::Timeout || desk.turn.state == Delivery::Sending) {
+        desk.turn = {};
+        if (desk.editor.screen == Screen::Menu)
+            desk.editor.open(Screen::Page);
+    }
 }
 bool ink_handles(const char *cmd) {
     return !strcmp(cmd, "paper.show") || !strcmp(cmd, "paper.read") || !strcmp(cmd, "display.timer") ||
@@ -105,7 +122,7 @@ cJSON *ink_command(const char *command, cJSON *params) {
             printf("@ink rejected command=%s\n", command);
             return nullptr;
         }
-        change(next);
+        incoming(next);
     }
     printf("@ink accepted command=%s\n", command);
     return commandReply(desk.page, desk.mutation.empty() && desk.online, desk.temp, desk.humidity,
@@ -165,7 +182,31 @@ static void closePair() {
     desk.pairReady = false;
     desk.redraw = true;
 }
-// A file in the paired VM also works in chats without native gadget tools.
+// The mailbox worker owns all bounded SDK requests. The chat endpoint
+// acknowledges the send. Muse delivers the page via the usual device commands.
+static void sendMessage() {
+    string message;
+    {
+        Lock lock(guard);
+        if (desk.turn.state != Delivery::Queued)
+            return;
+        desk.turn.state = Delivery::Sending;
+        message = desk.turn.message;
+    }
+    auto node = identity_paired_node_id();
+    string ack, body = ink::chatBody(node ? node : "", message);
+    int status = body.empty() ? 0 : inkvm::request("/chat/stream", ack, body, "application/json");
+    Lock lock(guard);
+    if (desk.turn.state != Delivery::Sending)
+        return;
+    desk.turn.finish(status, ack, seconds());
+    if (desk.turn.state == Delivery::Waiting)
+        desk.turn.message.clear();
+    else if (desk.editor.message.empty())
+        desk.editor.message = message;
+    printf("@ink chat HTTP %d ack=%d\n", status, desk.turn.state == Delivery::Waiting);
+    desk.redraw = true;
+}
 // Only an explicit fresh request is accepted. Never execute file contents.
 static void mailbox(void *) {
     const string folder = "MuseInk/" + mac.substr(6) + "/";
@@ -173,7 +214,8 @@ static void mailbox(void *) {
     bool checked = false;
     int lastStatus = 0;
     for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(7000));
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(7000));
+        sendMessage();
         if (!noise_ctrl_is_connected() || time(nullptr) < 1735689600)
             continue;
         string body;
@@ -193,7 +235,7 @@ static void mailbox(void *) {
                         state = "invalid";
                     else {
                         Lock lock(guard);
-                        change(next);
+                        incoming(next);
                         desk.requested = id;
                         state = "accepted";
                     }
@@ -313,7 +355,27 @@ static void lines(string s, int x, int y, int width, int count, int dy) {
         y += dy;
     }
 }
+#include "ink_ui.inc"
 static void render(const Desk &state) {
+    static int lastKeyboard = -1;
+    const auto &ed = state.editor;
+    if (ed.editing()) {
+        int layout = (ed.symbols ? 2 : ed.caps ? 1 : 0) + (ed.draft().empty() && !ed.cleared.empty() ? 3 : 0);
+        bool partial = lastKeyboard == layout;
+        if (!partial)
+            canvas.fillScreen(TFT_WHITE);
+        compose(state, partial);
+        lcd.setEpdMode(partial ? epd_fast : epd_text);
+        if (partial)
+            lcd.setClipRect(0, 0, 960, ink::keyTop);
+        canvas.pushSprite(0, 0);
+        lcd.clearClipRect();
+        if (!partial)
+            printf("@ink display=keyboard\n");
+        lastKeyboard = layout;
+        return;
+    }
+    lastKeyboard = -1;
     canvas.fillScreen(TFT_WHITE);
     canvas.setTextColor(TFT_BLACK);
     auto page = parse(state.page);
@@ -339,7 +401,10 @@ static void render(const Desk &state) {
         text(863, 22, stamp);
     }
     canvas.fillRect(30, 61, 900, 2, TFT_BLACK);
-    if (pairing) {
+    bool menu = ed.screen != Screen::Page;
+    if (menu) {
+        actions(state, p);
+    } else if (pairing) {
         font(&fonts::FreeSerifBold24pt7b);
         text(52, 97, "Collega il tuo Paper");
         font(&fonts::DejaVu24);
@@ -371,8 +436,9 @@ static void render(const Desk &state) {
         font(&fonts::efontCN_24, 1.6f);
         lines(state.room ? "La stanza di Ink" : title, 548, 156, 380, 2, 47);
         font(&fonts::efontCN_24, 1.05f);
-        lines(state.room ? "Tocca Pagina per tornare ai tuoi appunti." : str(p, "text"), 550, 275, 365, 5,
-              32);
+        lines(state.room ? "Tocca Ink per scrivere a Muse o Pagina per tornare ai tuoi appunti."
+                         : str(p, "text"),
+              550, 275, 365, 5, 32);
     } else {
         font(&fonts::efontCN_24, 1.65f);
         lines(title, 32, 85, 890, 1, 44);
@@ -400,23 +466,32 @@ static void render(const Desk &state) {
             lines(str(p, "text"), 36, 160, 874, 7, 40);
         }
     }
-    canvas.fillRect(30, 460, 900, 2, TFT_BLACK);
-    font(&fonts::DejaVu24);
-    text(45, 486, pairing ? "Indietro" : state.room ? "Pagina" : "Stanza");
-    text(404, 486, "Aggiorna");
-    text(806, 486, pairing ? "Chiudi" : "Collega");
-    canvas.drawFastVLine(313, 475, 41, TFT_BLACK);
-    canvas.drawFastVLine(644, 475, 41, TFT_BLACK);
+    if (!menu) {
+        canvas.fillRect(30, 460, 900, 2, TFT_BLACK);
+        font(&fonts::DejaVu24);
+        text(45, 486, pairing ? "Indietro" : state.room ? "Pagina" : "Stanza");
+        if (!pairing) {
+            button(307, 468, 346, 64, "Chiedi a Muse", true);
+            if (state.turn.state != Delivery::Idle) {
+                font(&fonts::DejaVu18);
+                canvas.fillRect(224, 10, 625, 46, TFT_WHITE);
+                text(247, 23, state.turn.status());
+            }
+            font(&fonts::DejaVu24);
+            text(717, 486, mode == "ask" && num(p, "answer") && !state.room ? "Invia scelta" : "Scrivi");
+        }
+    }
     lcd.setEpdMode(epd_quality);
     canvas.pushSprite(0, 0);
     lcd.waitDisplay();
     printf("@ink display=%s rev=%d stack=%u\n",
-           pairing      ? "connect"
+           menu         ? "menu"
+           : pairing    ? "connect"
            : state.room ? "room"
                         : mode.c_str(),
            state.rev, (unsigned)uxTaskGetStackHighWaterMark(nullptr));
 }
-static void tap(int x, int y) {
+static void tap(int x, int y, bool wheel = false) {
     Lock lock(guard);
     desk.activity = seconds();
     if (!desk.code.empty()) {
@@ -426,18 +501,35 @@ static void tap(int x, int y) {
         }
         return;
     }
+    auto &ed = desk.editor;
+    if (ed.screen != Screen::Page) {
+        if (wheel) {
+            ed.open(ed.screen == Screen::Menu ? Screen::Page : Screen::Menu);
+            desk.redraw = true;
+        } else
+            actionTap(x, y);
+        return;
+    }
+    auto page = parse(desk.page);
+    auto p = page.get();
+    auto mode = str(p, "mode");
     if (y >= 455) {
         if (x < 315)
             desk.room = !desk.room;
-        else if (x > 645) {
-            char code[10];
-            snprintf(code, sizeof code, "%08lu", (unsigned long)(esp_random() % 100000000));
-            desk.code = code;
-            desk.pair = digest(mac + ":" + desk.code);
-            desk.expires = seconds() + 180;
-        }
+        else if (x > 655 && !wheel) {
+            if (!desk.room && mode == "ask" && num(p, "answer"))
+                ed.suggest(ink::suggestion(3, p));
+            else
+                ed.open(Screen::Message);
+        } else
+            ed.open(Screen::Menu);
         desk.redraw = true;
         wake();
+        return;
+    }
+    if ((desk.room || mode == "home") && x < 520 && y > 95) {
+        ed.open(Screen::Menu);
+        desk.redraw = true;
         return;
     }
     if (desk.room) {
@@ -445,9 +537,6 @@ static void tap(int x, int y) {
         desk.redraw = true;
         return;
     }
-    auto page = parse(desk.page);
-    auto p = page.get();
-    auto mode = str(p, "mode");
     if ((mode != "list" && mode != "ask") || y < 145)
         return;
     int i = (y - 145) / 60;
@@ -504,6 +593,7 @@ static void displayTask(void *) {
     for (;;) {
         int x = 0, y = 0;
         bool down = lcd.getTouch(&x, &y);
+        bool wheel = !down;
         if (!down && gpio_get_level(GPIO_NUM_37) == 0) {
             down = true;
             x = 70;
@@ -515,7 +605,7 @@ static void displayTask(void *) {
             y = 490;
         }
         if (down && !pressed)
-            tap(x, y);
+            tap(x, y, wheel);
         pressed = down;
         int64_t minute = time(nullptr) / 60;
         if (lastMinute != minute)
@@ -528,7 +618,10 @@ static void displayTask(void *) {
                 closePair();
                 wake();
             }
-            if (!desk.room && desk.code.empty() && seconds() - desk.activity >= 300) {
+            if (desk.turn.tick(seconds()))
+                desk.redraw = true;
+            if (desk.editor.screen == Screen::Page && !desk.room && desk.code.empty() &&
+                seconds() - desk.activity >= 300) {
                 auto p = parse(desk.page);
                 auto m = str(p.get(), "mode");
                 if (m != "home" && m != "focus") {
@@ -548,12 +641,13 @@ static void displayTask(void *) {
             lastMinute = minute;
             render(view);
             Lock lock(guard);
-            if (!view.requested.empty() && !view.room && view.code.empty())
+            bool visible = view.editor.screen == Screen::Page && !view.room && view.code.empty();
+            if (!view.requested.empty() && visible)
                 desk.painted = view.requested;
-            if (view.mutation.empty() && !view.room && view.code.empty())
+            if (view.mutation.empty() && visible)
                 desk.shown = view.rev;
         }
-        vTaskDelay(pdMS_TO_TICKS(65));
+        vTaskDelay(pdMS_TO_TICKS(25));
     }
 }
 void ink_hold() {
@@ -586,5 +680,5 @@ void ink_start() {
     desk.ready = true;
     xTaskCreate(displayTask, "ink_panel", 14336, nullptr, 3, nullptr);
     xTaskCreate(cloud, "ink_cloud", 12288, nullptr, 2, &network);
-    xTaskCreate(mailbox, "ink_mail", 8192, nullptr, 2, nullptr);
+    xTaskCreate(mailbox, "ink_mail", 8192, nullptr, 2, &messenger);
 }

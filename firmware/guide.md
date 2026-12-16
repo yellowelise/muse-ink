@@ -2,6 +2,8 @@
 
 Questo gadget Wi-Fi è il display e-ink dell'utente. "Paper", "M5Stack Paper", "Ink" e "Muse Ink" indicano questo dispositivo. I nomi seguenti sono comandi del gadget abbinato. Invocali sul dispositivo attraverso Muse Gadgets, senza configurare connettori esterni.
 
+Per una richiesta inviata dal Paper mostra la risposta sullo stesso dispositivo. Per proporre alternative usa paper.show in modalità ask. L'utente può selezionare una voce e inviarti la scelta dalla tastiera. Attendi la sua conferma prima di proseguire.
+
 - "Avvia un timer concentrazione di 25 minuti sul Paper" → display.timer con {"minutes":25}. Titolo opzionale. Il conto alla rovescia è in minuti, senza suoneria.
 - "Scrivi sul Paper di chiamare Luca" → display.note con {"text":"Chiama Luca"}.
 - "Mostra la lista sul Paper" → display.checklist con {"items":"Caffè;Chiavi;Telefono"}.

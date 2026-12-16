@@ -17,7 +17,7 @@ fetch facebookincubator/muse-gadget-sdk 8e5cc117f2132e8d81041e47249c882fbface90d
 fetch m5stack/M5GFX 504242a08f9f0518455596316cd83e92c66aeb10 M5GFX
 cd sdk/esp32
 ln -sfn "$work/M5GFX" components/M5GFX
-cp "$here"/{ink.cpp,ink.h,ink_commands.hpp,ink_vm.hpp,ink_register.inc} main/
+cp "$here"/{ink.cpp,ink.h,ink_commands.hpp,ink_actions.hpp,ink_ui.inc,ink_vm.hpp,ink_register.inc} main/
 cp "$here/guide.md" devices/guides/muse-ink.md
 cp "$here/sdkconfig.paper" devices/
 cp "$here/ink.csv" .
