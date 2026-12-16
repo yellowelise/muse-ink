@@ -1,0 +1,16 @@
+build*/
+.env*
+*.pem
+*.bin
+*.db*
+*.sqlite*
+*.log
+*.key
+*token*.txt
+__pycache__/
+.venv/
+node_modules/
+.local/
+.pio/
+.vscode/
+
