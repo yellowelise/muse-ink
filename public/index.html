@@ -1,43 +1,131 @@
 <!doctype html>
 <html lang="it">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Muse Ink · M5Paper</title>
-<link rel="stylesheet" href="/ink.css"><script defer src="/app.js"></script>
-</head>
-<body>
-<header><a href="/" class="brand"><svg viewBox="0 0 32 32" width="38" aria-hidden="true"><path d="M1 4h5v3h4v3h12V7h4V4h5v21h-4v3H5v-3H1z"/><path fill="#fff" d="M7 15h4v6H7zm14 0h4v6h-4zm-7 6h4v3h-4z"/></svg>Muse Ink</a><span id="status">M5PAPER &nbsp; / &nbsp; 01</span><button hidden id="exit">Esci</button></header>
-<main>
-<section id="login" hidden>
-<div class="intro"><small>01 &nbsp; / &nbsp; ABBINAMENTO</small><h1>Il tuo Muse,<br>su <em>carta.</em></h1>
-<p>Tocca <strong>Collega</strong> sul tuo M5Paper e inserisci i due valori che appaiono sullo schermo.</p>
-<form id="connect">
-<label>Indirizzo MAC<input name="mac" placeholder="00:00:00:00:00:00" required maxlength="17" autocapitalize="characters" spellcheck="false"></label>
-<label>Codice temporaneo<input name="code" placeholder="8 cifre" required pattern="[0-9]{8}" maxlength="8" inputmode="numeric" autocomplete="one-time-code"></label>
-<button class="primary">Collega il Paper <span>↗</span></button>
-</form>
-<details><summary>Configura il Wi-Fi via USB</summary>
-<p>Usa Chrome o Edge sul computer. Collega il Paper via cavo e scegli la porta USB. I dati passano solo sulla seriale.</p>
-<form id="wifi"><label>Rete a 2,4 GHz<input name="ssid" required maxlength="32"></label><label>Password Wi-Fi<input name="wifiPassword" type="password" maxlength="63" autocomplete="off"></label><button>Configura via USB</button></form></details>
-</div>
-<aside class="stage"><div class="paper"><img src="/room.svg" alt="Ink, gatto in pixel art, al lavoro davanti alla finestra di notte"></div>
-<div class="caption"><b>FIG. 01</b> La stanza di Ink <span>960 × 540</span></div></aside>
-</section>
-<section id="desk" hidden>
-<div class="intro"><small>02 &nbsp; / &nbsp; SCRIVANIA</small><h1>Nuova <em>pagina.</em></h1>
-<form id="editor">
-<label>Formato<select name="mode"><option value="note">Nota</option><option value="list">Checklist</option><option value="ask">Domanda</option><option value="focus">Timer</option><option value="home">Companion</option></select></label>
-<label>Titolo<input name="title" placeholder="Scrivi un titolo" maxlength="36" required></label>
-<label id="bodyLabel">Appunti<textarea name="text" maxlength="240" rows="5" placeholder="Cosa vuoi ricordare?"></textarea></label>
-<label hidden id="listLabel">Voci, una per riga (max 5)<textarea name="items" rows="5" maxlength="184"></textarea></label>
-<label hidden id="timerLabel">Durata in minuti<input name="minutes" type="number" min="1" max="120" value="25"></label>
-<label hidden id="moodLabel">Umore<select name="mood"><option value="calm">Tranquillo</option><option value="happy">Felice</option><option value="busy">Al lavoro</option><option value="sleep">Assonnato</option></select></label>
-<button class="primary">Invia al Paper <span>↗</span></button>
-</form></div>
-<div class="monitor"><div class="info"><small id="device"></small><span id="muse"></span></div>
-<div class="paper"><div id="preview"></div></div><div class="caption"><b id="ack"></b><span id="metrics"></span></div>
-<h2>Archivio</h2><p>Seleziona una pagina per riaprirla nell’editor.</p><div id="history"></div></div>
-</section>
-<div role="status" id="toast" hidden></div>
-</main><footer><span>MUSE INK &nbsp; / &nbsp; E-INK</span><a href="https://github.com/yellowelise/muse-ink">Sorgenti e guida ↗</a></footer>
-</body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Muse Ink · M5Paper</title>
+    <link rel="stylesheet" href="/ink.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="/" class="brand"
+        ><svg viewBox="0 0 32 32" width="38" aria-hidden="true">
+          <path d="M1 4h5v3h4v3h12V7h4V4h5v21h-4v3H5v-3H1z" />
+          <path fill="#fff" d="M7 15h4v6H7zm14 0h4v6h-4zm-7 6h4v3h-4z" /></svg
+        >Muse Ink</a
+      ><span id="status">M5PAPER &nbsp; / &nbsp; 01</span><button hidden id="exit">Esci</button>
+    </header>
+    <main>
+      <section id="login" hidden>
+        <div class="intro">
+          <small>01 &nbsp; / &nbsp; ABBINAMENTO</small>
+          <h1>Il tuo Muse,<br />su <em>carta.</em></h1>
+          <p>
+            Tocca <strong>Collega</strong> sul tuo M5Paper e inserisci i due valori che appaiono sullo
+            schermo.
+          </p>
+          <form id="connect" method="dialog">
+            <label
+              >Indirizzo MAC<input
+                name="mac"
+                placeholder="00:00:00:00:00:00"
+                required
+                maxlength="17"
+                autocapitalize="characters"
+                spellcheck="false"
+            /></label>
+            <label
+              >Codice temporaneo<input
+                name="code"
+                placeholder="8 cifre"
+                required
+                pattern="[0-9]{8}"
+                maxlength="8"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+            /></label>
+            <button class="primary">Collega il Paper <span>↗</span></button>
+          </form>
+          <details>
+            <summary>Configura il Wi-Fi via USB</summary>
+            <p>
+              Usa Chrome o Edge sul computer. Collega il Paper via cavo e scegli la porta USB. I dati passano
+              solo sulla seriale.
+            </p>
+            <form id="wifi" method="dialog">
+              <label>Rete a 2,4 GHz<input name="ssid" required maxlength="32" /></label
+              ><label
+                >Password Wi-Fi<input
+                  name="wifiPassword"
+                  type="password"
+                  maxlength="63"
+                  autocomplete="off" /></label
+              ><button>Configura via USB</button>
+            </form>
+          </details>
+        </div>
+        <aside class="stage">
+          <div class="paper">
+            <img src="/room.svg" alt="Ink, gatto in pixel art, al lavoro davanti alla finestra di notte" />
+          </div>
+          <div class="caption"><b>FIG. 01</b> La stanza di Ink <span>960 × 540</span></div>
+        </aside>
+      </section>
+      <section id="desk" hidden>
+        <div class="intro">
+          <small>02 &nbsp; / &nbsp; SCRIVANIA</small>
+          <h1>Nuova <em>pagina.</em></h1>
+          <form id="editor" method="dialog">
+            <label
+              >Formato<select name="mode">
+                <option value="note">Nota</option>
+                <option value="list">Checklist</option>
+                <option value="ask">Domanda</option>
+                <option value="focus">Timer</option>
+                <option value="home">Companion</option>
+              </select></label
+            >
+            <label>Titolo<input name="title" placeholder="Scrivi un titolo" maxlength="36" required /></label>
+            <label id="bodyLabel"
+              >Appunti<textarea
+                name="text"
+                maxlength="240"
+                rows="5"
+                placeholder="Cosa vuoi ricordare?"
+              ></textarea>
+            </label>
+            <label hidden id="listLabel"
+              >Voci, una per riga (max 5)<textarea name="items" rows="5" maxlength="184"></textarea>
+            </label>
+            <label hidden id="timerLabel"
+              >Durata in minuti<input name="minutes" type="number" min="1" max="120" value="25"
+            /></label>
+            <label hidden id="moodLabel"
+              >Umore<select name="mood">
+                <option value="calm">Tranquillo</option>
+                <option value="happy">Felice</option>
+                <option value="busy">Al lavoro</option>
+                <option value="sleep">Assonnato</option>
+              </select></label
+            >
+            <button class="primary">Invia al Paper <span>↗</span></button>
+          </form>
+        </div>
+        <div class="monitor">
+          <div class="info"><small id="device"></small><span id="muse"></span></div>
+          <div class="paper"><div id="preview"></div></div>
+          <div class="caption"><b id="ack"></b><span id="metrics"></span></div>
+          <h2>Archivio</h2>
+          <p>Seleziona una pagina per riaprirla nell’editor.</p>
+          <div id="history"></div>
+        </div>
+      </section>
+      <div role="status" id="toast" hidden></div>
+    </main>
+    <footer>
+      <span>MUSE INK &nbsp; / &nbsp; E-INK</span
+      ><a href="https://github.com/yellowelise/muse-ink">Sorgenti e guida ↗</a>
+    </footer>
+  </body>
+</html>

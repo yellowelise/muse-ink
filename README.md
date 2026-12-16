@@ -1,0 +1,59 @@
+# Muse Ink
+
+Un compagno da scrivania per **M5Paper originale**, con comandi nativi per Meta Muse, touch e un pannello web multiutente. Interfaccia in italiano, modalità orizzontale 960 × 540. Il gatto Ink è disegnato in SVG e viene rasterizzato durante la compilazione.
+
+![La stanza di Ink](public/room.svg)
+
+[Apri la scrivania](https://museink.pubblica.app) · [SDK Muse](https://github.com/facebookincubator/muse-gadget-sdk/tree/main/esp32) · [M5GFX](https://github.com/m5stack/M5GFX)
+
+## Sul Paper
+
+- **Stanza** mostra Ink. Tocca **Pagina** o la stanza per tornare agli appunti. Dopo cinque minuti senza interazioni una nota, lista o domanda lascia spazio alla stanza.
+- **Aggiorna** richiede la sincronizzazione. Normalmente il Paper contatta il server ogni 15 secondi e aggiorna l'orologio al cambio di minuto.
+- **Collega** mostra MAC e codice monouso. Inseriscili sul pannello entro tre minuti. Un nuovo abbinamento web sostituisce la sessione precedente. La rotellina, nelle due direzioni, richiama la stanza o l'abbinamento.
+- Tocca le voci di una checklist per spuntarle. Tocca una risposta per selezionarla. Il timer indica i minuti rimasti.
+- Le indicazioni **MUSE** e **CLOUD** mostrano due connessioni indipendenti. Il pannello web funziona anche prima dell'abbinamento a Muse.
+
+## Abbinamento a Muse
+
+Con il token già caricato, nell'app Muse abilita *Settings → Devices → Developer mode → Allow community devices*. Usa **Add Device**, seleziona il dispositivo che inizia per `MuseGadget-Ink-` e premi brevemente il centro della rotellina quando l'app lo richiede. Segui la procedura di rete proposta dal telefono. La pressione lunga è riservata alla gestione dell'abbinamento dall'SDK.
+
+Prova a chiedere a Muse «Usa paper.show per mandare sul mio Paper una checklist con tre cose da portare in viaggio». Spunta una voce e chiedi «Usa paper.read e dimmi cosa manca».
+
+| Comando | Comportamento |
+| --- | --- |
+| `paper.show` | Accetta il parametro `page`, una stringa JSON. Visualizza la pagina e ne accoda la sincronizzazione. |
+| `paper.read` | Restituisce la pagina corrente, lo stato della sincronizzazione, la temperatura e l'umidità. Le interazioni successive si leggono con una nuova richiesta. |
+
+Contenuto di esempio del parametro `page` prima della serializzazione:
+
+```json
+{"mode":"ask","title":"Cosa preparo?","items":["Briefing","Checklist","Timer"]}
+```
+
+Campi comuni: `title` (1–36 caratteri), `mode` e, facoltativamente, `mood` (`calm`, `sleep`, `busy`, `happy`). Per `note` e `home` usa `text` (fino a 240 caratteri, preferibilmente più breve nel companion). Per `list` e `ask` usa `items` (1–5 stringhe di massimo 36 caratteri). Per `focus` indica `minutes` da 1 a 120. Il campo `done` usa un bit per voce, partendo dal bit meno significativo. `answer` vale zero in attesa, poi parte da uno.
+
+## Firmware
+
+La configurazione è per ESP32 classico revisione 3 o successiva, flash da 16 MB, PSRAM, IT8951, GT911 e SHT30. Esclude PaperS3. È una build di sviluppo per uso da scrivania, con Wi-Fi attivo, alimentazione USB consigliata e fuso Europa/Roma. La microSD non è necessaria.
+
+1. Prepara Linux o WSL con ESP-IDF **v6.0.3**, target `esp32`, Python 3, Ninja, curl e `rsvg-convert` (pacchetto Debian `librsvg2-bin`). Attiva l'ambiente ESP-IDF con il suo `export.sh`.
+2. Esegui `bash firmware/build.sh`. Lo script scarica le revisioni fissate di Muse Gadget SDK e M5GFX in `~/.cache/muse-ink`. Per una build pulita usa un percorso assoluto vuoto in `INK_BUILD`. Non inserire token in sdkconfig. L'avviso di build relativo al token mancante è previsto per la configurazione USB.
+3. Prima di installare, verifica modello e porta. Salva una copia privata della flash da 16 MB fuori dal repository. La tabella partizioni in `firmware/ink.csv` è specifica di Muse Ink. Per una prima installazione usa `idf.py -B build-ink -p /dev/ttyUSB0 flash` dalla cartella `~/.cache/muse-ink/sdk/esp32` con il dispositivo accessibile a Linux, oppure usa `esptool` con gli indirizzi in `build-ink/flash_args`. Sostituisci la porta con quella della tua scheda. Un aggiornamento dello stesso layout può scrivere solo l'app nello slot attivo. **Evita di cancellare ink_data** perché contiene l'identità cloud del Paper.
+4. Genera un [token SDK](https://gadgets.muse.ai/settings/sdk-tokens) e consulta i [termini](https://gadgets.muse.ai/sdk-terms). Installa pyserial sul computer collegato via USB e usa questi comandi, attendendo il riavvio tra i due.
+
+```sh
+python -m pip install pyserial
+python firmware/setup_usb.py COM3 muse
+python firmware/setup_usb.py COM3 wifi
+```
+
+Lo script chiede i dati nel terminale. In alternativa la rete si configura dal pannello con Web Serial in Chrome o Edge. Il firmware aspetta la sincronizzazione dell'ora via SNTP prima della prima richiesta HTTPS. Il codice web appare dopo la conferma del server.
+
+## Backend
+
+Node.js 24 con SQLite integrato. Nessuna dipendenza npm. Avvia `node server.mjs` ed esegui `node --test tests/server.test.mjs`. In Coolify seleziona il Dockerfile, porta 3000, volume persistente su `/data`, HTTPS e una sola replica. Il controllo di salute è `GET /health`. Per ospitare il servizio su un dominio diverso modifica l'URL e il testo in `firmware/ink.cpp` e ricompila.
+
+Il dispositivo si registra al primo contatto con il MAC Wi-Fi normalizzato e una chiave casuale a 256 bit. Il server conserva l'hash della chiave. Il primo accesso è fiduciario, senza attestazione hardware. Un MAC già registrato richiede la stessa chiave. Non eliminare la partizione del Paper o il volume del server senza un piano di recupero. Il pannello usa un cookie di sessione Secure e HttpOnly valido 30 giorni. L'archivio conserva le ultime 40 revisioni per MAC, incluse le spunte. In un conflitto vince la versione già accettata dal server. L'ultima pagina sincronizzata è memorizzata sulla scheda. Modifiche offline ancora in RAM possono perdersi al riavvio.
+
+Le pagine inviate da Muse sono copiate anche nel backend. Il database contiene pagine e telemetria in chiaro e la memoria NVS del dispositivo non è cifrata. Proteggi scheda, backup, accesso al server e volume. Il firmware usa la firma di sviluppo dell'SDK, senza attivare Secure Boot o scrivere eFuse. Prima della distribuzione a terzi servono chiavi di produzione, gestione del cambio proprietario e una procedura di recupero dell'identità.
