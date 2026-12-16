@@ -18,10 +18,17 @@ Un compagno da scrivania per **M5Paper originale**, con comandi nativi per Meta 
 
 Con il token già caricato, nell'app Muse abilita *Settings → Devices → Developer mode → Allow community devices*. Usa **Add Device**, seleziona il dispositivo che inizia per `MuseGadget-Ink-` e premi brevemente il centro della rotellina quando l'app lo richiede. Segui la procedura di rete proposta dal telefono. La pressione lunga è riservata alla gestione dell'abbinamento dall'SDK.
 
-Prova a chiedere a Muse «Usa paper.show per mandare sul mio Paper una checklist con tre cose da portare in viaggio». Spunta una voce e chiedi «Usa paper.read e dimmi cosa manca».
+Chiedi a Muse «Avvia sul mio M5Paper un timer concentrazione di 25 minuti» oppure «Mostra sul Paper la checklist per il viaggio». Spunta una voce e chiedi «Leggi il Paper e dimmi cosa manca».
+
+Se Muse cerca un connettore, incolla nella sua chat questo messaggio.
+
+> Usa il mio gadget abbinato Muse Ink M5Paper. Leggi la sua guida con device.guide e avvia un timer di 25 minuti con display.timer. Se i comandi del gadget non sono disponibili, segui la guida https://github.com/yellowelise/muse-ink/blob/main/skills/gadget-muse-ink/SKILL.md
 
 | Comando | Comportamento |
 | --- | --- |
+| `display.timer` | Avvia il timer visivo con `{"minutes":25}`. |
+| `display.note` | Mostra un messaggio con `{"text":"Chiama Luca"}`. |
+| `display.checklist` | Crea una lista con `{"items":"Caffè;Chiavi;Telefono"}`. |
 | `paper.show` | Accetta il parametro `page`, una stringa JSON. Visualizza la pagina e ne accoda la sincronizzazione. |
 | `paper.read` | Restituisce la pagina corrente, lo stato della sincronizzazione, la temperatura e l'umidità. Le interazioni successive si leggono con una nuova richiesta. |
 
@@ -33,13 +40,19 @@ Contenuto di esempio del parametro `page` prima della serializzazione:
 
 Campi comuni: `title` (1–36 caratteri), `mode` e, facoltativamente, `mood` (`calm`, `sleep`, `busy`, `happy`). Per `note` e `home` usa `text` (fino a 240 caratteri, preferibilmente più breve nel companion). Per `list` e `ask` usa `items` (1–5 stringhe di massimo 36 caratteri). Per `focus` indica `minutes` da 1 a 120. Il campo `done` usa un bit per voce, partendo dal bit meno significativo. `answer` vale zero in attesa, poi parte da uno.
 
+## File nella VM abbinata
+
+Per le chat che possono scrivere file sulla VM ma non invocare un gadget, il firmware controlla ogni 7 secondi `~/MuseInk/<ID>/page.json`. ID è il suffisso di sei caratteri del nome Bluetooth. Il Paper crea e aggiorna `status.json` nella stessa directory. Il file di stato contiene la ricevuta e le istruzioni per la richiesta, senza testo degli appunti né credenziali. Il dispositivo verifica la ricevuta alla prima scrittura.
+
+Il file di ingresso accetta una sola pagina JSON alla volta, massimo 3072 byte, con campo `id` contenente l'ora Unix in secondi come stringa di 10 cifre. Il dispositivo ignora ID già elaborati, richieste vecchie di almeno cinque minuti e richieste anticipate di oltre 30 secondi. Attendi lo stesso ID e lo stato `displayed` nella ricevuta. Le pagine seguono la stessa sincronizzazione cloud dei comandi nativi. La [guida per Muse](skills/gadget-muse-ink/SKILL.md) contiene un esempio.
+
 ## Firmware
 
 La configurazione è per ESP32 classico revisione 3 o successiva, flash da 16 MB, PSRAM, IT8951, GT911 e SHT30. Esclude PaperS3. È una build di sviluppo per uso da scrivania, con Wi-Fi attivo, alimentazione USB consigliata e fuso Europa/Roma. La microSD non è necessaria.
 
 1. Prepara Linux o WSL con ESP-IDF **v6.0.3**, target `esp32`, Python 3, Ninja, curl e `rsvg-convert` (pacchetto Debian `librsvg2-bin`). Attiva l'ambiente ESP-IDF con il suo `export.sh`.
-2. Esegui `bash firmware/build.sh`. Lo script scarica le revisioni fissate di Muse Gadget SDK e M5GFX in `~/.cache/muse-ink`. Per una build pulita usa un percorso assoluto vuoto in `INK_BUILD`. Non inserire token in sdkconfig. L'avviso di build relativo al token mancante è previsto per la configurazione USB.
-3. Prima di installare, verifica modello e porta. Salva una copia privata della flash da 16 MB fuori dal repository. La tabella partizioni in `firmware/ink.csv` è specifica di Muse Ink. Per una prima installazione usa `idf.py -B build-ink -p /dev/ttyUSB0 flash` dalla cartella `~/.cache/muse-ink/sdk/esp32` con il dispositivo accessibile a Linux, oppure usa `esptool` con gli indirizzi in `build-ink/flash_args`. Sostituisci la porta con quella della tua scheda. Un aggiornamento dello stesso layout può scrivere solo l'app nello slot attivo. **Evita di cancellare ink_data** perché contiene l'identità cloud del Paper.
+2. Esegui `bash firmware/build.sh`. Lo script scarica le revisioni fissate di Muse Gadget SDK e M5GFX in `~/.cache/muse-ink/v2`. Dopo la build, esegui `bash tests/commands.sh` per provare il parser e le risposte con lo stesso cJSON del firmware. Per una build pulita usa un percorso assoluto vuoto in `INK_BUILD`. Non inserire token in sdkconfig. L'avviso di build relativo al token mancante è previsto per la configurazione USB.
+3. Prima di installare, verifica modello e porta. Salva una copia privata della flash da 16 MB fuori dal repository. La tabella partizioni in `firmware/ink.csv` è specifica di Muse Ink. Per una prima installazione usa `idf.py -B build-ink -p /dev/ttyUSB0 flash` dalla cartella `~/.cache/muse-ink/v2/sdk/esp32` con il dispositivo accessibile a Linux, oppure usa `esptool` con gli indirizzi in `build-ink/flash_args`. Sostituisci la porta con quella della tua scheda. Un aggiornamento dello stesso layout può scrivere solo l'app nello slot attivo. **Evita di cancellare ink_data** perché contiene l'identità cloud del Paper.
 4. Genera un [token SDK](https://gadgets.muse.ai/settings/sdk-tokens) e consulta i [termini](https://gadgets.muse.ai/sdk-terms). Installa pyserial sul computer collegato via USB e usa questi comandi, attendendo il riavvio tra i due.
 
 ```sh

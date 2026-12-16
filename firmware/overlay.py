@@ -19,24 +19,14 @@ void app_main(void) {
     ink_hold();''')
 edit("app.c", '#define WIFI_WITHOUT_PAIRING 0', '#define WIFI_WITHOUT_PAIRING 1 // Muse Ink also uses its own cloud before pairing')
 edit("app.c", 'static cJSON *on_ws_command(', '#include "ink.h"\nstatic cJSON *on_ws_command(')
-edit("app.c", '    if (strcmp(command, "device.list_vms") == 0) {', '''    if (!strcmp(command, "paper.show") || !strcmp(command, "paper.read")) {
+edit("app.c", '    if (strcmp(command, "device.list_vms") == 0) {', '''    if (ink_handles(command)) {
         cJSON *reply = ink_command(command, params);
-        return reply ? reply : command_error("invalid_page", "Check the page JSON or wait until the display is ready.");
+        return reply ? reply : command_error("invalid_page", "Read device.guide. For a timer use display.timer with minutes 1-120.");
     }
     if (strcmp(command, "device.list_vms") == 0) {''')
 edit("app.c", '    // Restore endpoints only after saved setup has been validated or repaired.', '''    // Restore endpoints only after saved setup has been validated or repaired.
     ink_start();''')
-edit("noise_control.cpp", '    add_command(commands, "device.health",', '''    cJSON *fields = cJSON_CreateObject();
-    cJSON_AddItemToObject(fields, "page", string_param(
-        "JSON string: {mode: home|note|list|ask|focus, title: up to 36 characters, "
-        "text: up to 240 characters for a note, items: array of 1-5 labels up to 36 characters for list/ask, "
-        "minutes: 1-120 for focus, mood: calm|busy|sleep|happy}. Use short Italian labels."));
-    add_command(commands, "paper.show",
-        "Put a note, checklist, multiple choice question, focus timer or companion on Muse Ink. "
-        "The page is also saved to the owner's Muse Ink cloud archive.", fields, nullptr);
-    add_command(commands, "paper.read",
-        "Read current Muse Ink page, checked items (done bit mask), answer (one-based, 0 pending), "
-        "temperature and humidity. Read again to see later touch input.", nullptr, nullptr);
+edit("noise_control.cpp", '    add_command(commands, "device.health",', '''#include "ink_register.inc"
     add_command(commands, "device.health",''')
 edit("sdk_token_console.c", '    if (proxy_command(line)) return true;', '''    if (!strncmp(line, "ink_wifi=", 9)) {
         cJSON *args = cJSON_Parse(line + 9);

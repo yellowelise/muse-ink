@@ -20,24 +20,8 @@
 #include "nvs_flash.h"
 #include "psa/crypto.h"
 
-using std::string;
-using Json = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
-static Json parse(const string &s) { return Json(cJSON_Parse(s.c_str()), cJSON_Delete); }
-static string encode(cJSON *obj) {
-    char *raw = cJSON_PrintUnformatted(obj);
-    string result = raw ? raw : "";
-    cJSON_free(raw);
-    return result;
-}
-static cJSON *get(cJSON *obj, const char *key) { return cJSON_GetObjectItemCaseSensitive(obj, key); }
-static string str(cJSON *obj, const char *key) {
-    auto s = cJSON_GetStringValue(get(obj, key));
-    return s ? s : "";
-}
-static int num(cJSON *obj, const char *key) {
-    auto n = get(obj, key);
-    return cJSON_IsNumber(n) ? n->valueint : 0;
-}
+#include "ink_commands.hpp"
+#include "ink_vm.hpp"
 static string hexOf(const uint8_t *bytes, int n) {
     const char *digits = "0123456789abcdef";
     string result;
@@ -84,6 +68,7 @@ static const string home =
     R"({"mode":"home","title":"Ciao, sono Ink.","mood":"happy","text":"Tocca Collega per aprire il tuo spazio."})";
 struct Desk {
     string page = home, mutation, code, pair;
+    string requested, painted;
     int64_t expires = 0, activity = 0;
     int rev = 0, shown = -1;
     float temp = NAN, humidity = NAN;
@@ -98,6 +83,7 @@ static void wake() {
         xTaskNotifyGive(network);
 }
 static void change(const string &next) {
+    desk.requested.clear();
     desk.page = next;
     desk.mutation = nonce(8);
     desk.activity = seconds();
@@ -105,59 +91,25 @@ static void change(const string &next) {
     desk.redraw = true;
     wake();
 }
-static int letters(const string &s) {
-    int n = 0;
-    for (unsigned char ch : s)
-        if ((ch & 0xc0) != 0x80)
-            ++n;
-    return n;
-}
-static bool validPage(cJSON *p) {
-    string m = str(p, "mode"), title = str(p, "title"), mood = str(p, "mood");
-    if (title.empty() || letters(title) > 36 || letters(str(p, "text")) > 240)
-        return false;
-    if (get(p, "mood") && mood != "busy" && mood != "happy" && mood != "sleep" && mood != "calm")
-        return false;
-    if (m == "list" || m == "ask") {
-        auto items = get(p, "items");
-        int n = cJSON_GetArraySize(items);
-        if (!cJSON_IsArray(items) || n < 1 || n > 5)
-            return false;
-        for (int i = 0; i < n; ++i) {
-            auto item = cJSON_GetStringValue(cJSON_GetArrayItem(items, i));
-            if (!item || !*item || letters(item) > 36)
-                return false;
-        }
-        return true;
-    }
-    if (m == "focus")
-        return num(p, "minutes") >= 1 && num(p, "minutes") <= 120;
-    return m == "home" || m == "note";
+bool ink_handles(const char *cmd) {
+    return !strcmp(cmd, "paper.show") || !strcmp(cmd, "paper.read") || !strcmp(cmd, "display.timer") ||
+           !strcmp(cmd, "display.note") || !strcmp(cmd, "display.checklist");
 }
 cJSON *ink_command(const char *command, cJSON *params) {
     Lock lock(guard);
     if (!desk.ready)
         return nullptr;
-    if (!strcmp(command, "paper.show")) {
-        string raw = str(params, "page");
-        if (raw.size() > 3000)
+    if (strcmp(command, "paper.read")) {
+        auto next = inputPage(command, params, time(nullptr));
+        if (next.empty()) {
+            printf("@ink rejected command=%s\n", command);
             return nullptr;
-        auto p = parse(raw);
-        if (!validPage(p.get()))
-            return nullptr;
-        for (auto key : {"done", "answer", "until"})
-            cJSON_DeleteItemFromObjectCaseSensitive(p.get(), key);
-        if (str(p.get(), "mode") == "focus")
-            cJSON_AddNumberToObject(p.get(), "until", time(nullptr) + 60 * num(p.get(), "minutes"));
-        change(encode(p.get()));
+        }
+        change(next);
     }
-    auto result = cJSON_CreateObject();
-    cJSON_AddBoolToObject(result, "ok", true);
-    cJSON_AddItemToObject(result, "page", parse(desk.page).release());
-    cJSON_AddBoolToObject(result, "synced", desk.mutation.empty() && desk.online);
-    cJSON_AddNumberToObject(result, "temperature_c", desk.temp);
-    cJSON_AddNumberToObject(result, "humidity", desk.humidity);
-    return result;
+    printf("@ink accepted command=%s\n", command);
+    return commandReply(desk.page, desk.mutation.empty() && desk.online, desk.temp, desk.humidity,
+                        time(nullptr));
 }
 static esp_err_t receive(esp_http_client_event_t *ev) {
     if (ev->event_id == HTTP_EVENT_ON_DATA) {
@@ -212,6 +164,72 @@ static void closePair() {
     desk.pair.clear();
     desk.pairReady = false;
     desk.redraw = true;
+}
+// A file in the paired VM also works in chats without native gadget tools.
+// Only an explicit fresh request is accepted. Never execute file contents.
+static void mailbox(void *) {
+    const string folder = "MuseInk/" + mac.substr(6) + "/";
+    string last = load("vm_id"), state = "ready", sent;
+    bool checked = false;
+    int lastStatus = 0;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(7000));
+        if (!noise_ctrl_is_connected() || time(nullptr) < 1735689600)
+            continue;
+        string body;
+        int status = inkvm::request("/fs/raw/" + folder + "page.json", body);
+        if (status != lastStatus)
+            printf("@ink VM inbox HTTP %d\n", status);
+        lastStatus = status;
+        if (status == 200 || status == 206) {
+            Json input(cJSON_ParseWithOpts(body.c_str(), nullptr, true), cJSON_Delete);
+            auto id = str(input.get(), "id");
+            if (id.size() == 10 && id.find_first_not_of("0123456789") == string::npos && id > last) {
+                auto now = time(nullptr);
+                auto age = now - strtoll(id.c_str(), nullptr, 10);
+                auto next = inputPage("paper.show", input.get(), now);
+                if (age >= -30 && age < 300) {
+                    if (next.empty())
+                        state = "invalid";
+                    else {
+                        Lock lock(guard);
+                        change(next);
+                        desk.requested = id;
+                        state = "accepted";
+                    }
+                    last = id;
+                    save("vm_id", last);
+                    printf("@ink VM page %s\n", state.c_str());
+                }
+            }
+        }
+        if (state == "accepted") {
+            Lock lock(guard);
+            if (desk.painted == last)
+                state = "displayed";
+            else if (desk.requested != last)
+                state = "superseded";
+        }
+        auto out = parse("{}");
+        cJSON_AddStringToObject(out.get(), "id", last.c_str());
+        cJSON_AddStringToObject(out.get(), "state", state.c_str());
+        cJSON_AddStringToObject(out.get(), "instructions",
+                                "Write page.json here with id as a fresh Unix seconds string, mode focus, "
+                                "title and minutes. Wait for state displayed with matching id.");
+        string receipt = encode(out.get());
+        if (receipt != sent) {
+            int code = inkvm::receipt(folder, receipt);
+            printf("@ink VM receipt HTTP %d state=%s\n", code, state.c_str());
+            if (code >= 200 && code < 300)
+                sent = receipt;
+        }
+        if (!checked && !sent.empty()) {
+            string verify;
+            int code = inkvm::request("/fs/raw/" + folder + "status.json", verify);
+            checked = (code == 200 || code == 206) && verify == sent;
+            printf("@ink VM readback HTTP %d match=%d\n", code, checked);
+        }
+    }
 }
 static void cloud(void *) {
     for (;;) {
@@ -530,6 +548,8 @@ static void displayTask(void *) {
             lastMinute = minute;
             render(view);
             Lock lock(guard);
+            if (!view.requested.empty() && !view.room && view.code.empty())
+                desk.painted = view.requested;
             if (view.mutation.empty() && !view.room && view.code.empty())
                 desk.shown = view.rev;
         }
@@ -566,4 +586,5 @@ void ink_start() {
     desk.ready = true;
     xTaskCreate(displayTask, "ink_panel", 14336, nullptr, 3, nullptr);
     xTaskCreate(cloud, "ink_cloud", 12288, nullptr, 2, &network);
+    xTaskCreate(mailbox, "ink_mail", 8192, nullptr, 2, nullptr);
 }
