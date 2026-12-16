@@ -1,80 +1,181 @@
-# Muse Ink
+<p align="center">
+  <img src="docs/images/muse-ink.png" width="100%" alt="Muse Ink · M5Paper × Meta Muse · ESP32 + M5GFX + e-ink">
+</p>
 
-Un compagno da scrivania per **M5Paper originale**, con comandi nativi per Meta Muse, touch e un pannello web multiutente. Interfaccia in italiano, modalità orizzontale 960 × 540. Il gatto Ink è disegnato in SVG e viene rasterizzato durante la compilazione.
+<p align="center">
+  <strong>Italiano</strong> · <a href="README.en.md">English</a> &nbsp; / &nbsp;
+  <a href="https://museink.pubblica.app">Apri la scrivania ↗</a> ·
+  <a href="#installazione">Installazione</a> ·
+  <a href="#per-chi-sviluppa">API e server</a>
+</p>
 
-![La stanza di Ink](public/room.svg)
+# Muse Ink · Il tuo Muse, su carta
 
-[Apri la scrivania](https://museink.pubblica.app) · [SDK Muse](https://github.com/facebookincubator/muse-gadget-sdk/tree/main/esp32) · [M5GFX](https://github.com/m5stack/M5GFX)
+**Scrivi a Meta Muse dal tuo M5Paper e rispondi direttamente sull’e-ink.** Chiedi due idee per una pausa, scegli una passeggiata e fai preparare a Muse una lista di cose da portare. Le spunte restano sul Paper e puoi riprendere la stessa lista dal browser.
 
-## Sul Paper
+Il progetto riunisce [firmware ESP32](firmware/ink.cpp), [scrivania web](public/) e [server multiutente](server.mjs). Ink, il gatto in [pixel art](public/room.svg), ti fa compagnia tra una pagina e l’altra.
 
-- **Chiedi a Muse** apre il menu. Prova **Due idee per una pausa**, verifica il testo e tocca **Invia a Muse**. Quando appare la domanda, tocca una risposta e poi **Invia scelta**. Puoi cambiare il messaggio prima di confermare con **Invia a Muse**.
-- **Scrivi** apre la tastiera. Hai 108 caratteri, **123 +** per cifre e accenti, **Maiusc**, **Cancella** e **Svuota**. Subito dopo aver svuotato il campo puoi recuperare il testo con **Ripristina**. Le bozze di messaggio libero e nota rimangono in RAM fino all'invio, al salvataggio o al riavvio. I suggerimenti modificabili hanno un campo separato.
-- **Organizza la giornata** propone a Muse di creare una checklist. Tocca le voci per spuntarle. Con **Prossimo passo** puoi chiedere a Muse di leggere la pagina e tener conto delle spunte.
-- Nel menu, **Nuova nota** e **Timer rapido** sostituiscono la pagina e si sincronizzano con la scrivania web. Funzionano anche senza Muse. Scegli 5, 15, 25 o 45 minuti per avviare subito il timer, dopo la sincronizzazione iniziale dell'orologio.
-- **Stanza** mostra Ink. Tocca il gatto per aprire il menu o **Pagina** per tornare agli appunti. Dopo cinque minuti di inattività una nota, lista o domanda lascia spazio alla stanza. Le due direzioni della rotellina richiamano stanza e menu. Nel menu e sulla tastiera tornano indietro.
-- Nel menu, **Aggiorna** richiede la sincronizzazione e **Collega** mostra MAC e codice monouso. Inseriscili sul pannello entro tre minuti. Un nuovo abbinamento web sostituisce la sessione precedente.
-- Le indicazioni **MUSE** e **CLOUD** mostrano due connessioni indipendenti. Il pannello web funziona anche prima dell'abbinamento a Muse.
+## Un giro sul Paper
 
-### Quando parte un messaggio
+| 01 · La stanza di Ink | 02 · Sei azioni |
+| :--- | :--- |
+| [![Tocca il gatto per aprire il menu](docs/images/home.png)](docs/images/home.png) | [![Scegli una domanda, una nota o un timer](docs/images/menu.png)](docs/images/menu.png) |
 
-Solo **Invia a Muse** spedisce il testo alla chat dell'account Muse abbinato. La selezione di una risposta e le spunte aggiornano la pagina sincronizzata, leggibile da Muse con `paper.read`. Il firmware aggiunge al messaggio istruzioni per mostrare la risposta sul Paper e usa `POST /chat/stream` nella sessione SDK del dispositivo. Il testo della bozza resta fuori dal backend Muse Ink. Le pagine mostrate, comprese le risposte di Muse, seguono la normale sincronizzazione.
+| 03 · Scrivi a Muse | 04 · Rispondi con un tocco |
+| :--- | :--- |
+| [![Rivedi il testo e conferma l’invio](docs/images/keyboard.png)](docs/images/keyboard.png) | [![Scegli la passeggiata e invia la scelta](docs/images/choice.png)](docs/images/choice.png) |
 
-Il Paper segnala l'invio quando riceve un identificativo del messaggio e aspetta una nuova pagina dal gadget. Se dopo 90 secondi non arriva una pagina o l'invio risulta incerto, controlla la chat Muse prima di riprovare. Non ci sono reinvii automatici né lettura della cronologia della chat.
+| 05 · Una mattina in bici | 06 · Tempo per scrivere |
+| :--- | :--- |
+| [![Le prime due cose sono già fatte](docs/images/checklist.png)](docs/images/checklist.png) | [![Mancano 17 minuti alla fine della sessione](docs/images/timer.png)](docs/images/timer.png) |
 
-## Abbinamento a Muse
+<sub>Schermate a 960 × 540 generate su computer con il codice di disegno M5GFX del firmware e dati di esempio. Apri ogni immagine per vederla a dimensione intera.</sub>
 
-Con il token già caricato, nell'app Muse abilita *Settings → Devices → Developer mode → Allow community devices*. Usa **Add Device**, seleziona il dispositivo che inizia per `MuseGadget-Ink-` e premi brevemente il centro della rotellina quando l'app lo richiede. Segui la procedura di rete proposta dal telefono. La pressione lunga è riservata alla gestione dell'abbinamento dall'SDK.
+### La prima conversazione
 
-Chiedi a Muse «Avvia sul mio M5Paper un timer concentrazione di 25 minuti» oppure «Mostra sul Paper la checklist per il viaggio». Spunta una voce e chiedi «Leggi il Paper e dimmi cosa manca».
+1. Tocca **Chiedi a Muse → Due idee per una pausa**. Modifica il suggerimento oppure usa **Scrivi** per partire da zero.
+2. Tocca **Invia a Muse**. Il Paper conferma quando riceve l’ID del messaggio e aspetta una nuova pagina.
+3. Scegli una risposta sullo schermo. **Invia scelta** apre il testo modificabile. Per spedirlo, tocca ancora **Invia a Muse**.
 
-Se Muse cerca un connettore, incolla nella sua chat questo messaggio.
+Spuntare una voce o selezionare un’opzione aggiorna la pagina sincronizzata. Solo **Invia a Muse** scrive in chat. Per provare una checklist, scegli **Organizza la giornata**, spunta le attività completate e usa **Prossimo passo** per chiedere a Muse da dove ripartire.
 
-> Usa il mio gadget abbinato Muse Ink M5Paper. Leggi la sua guida con device.guide e avvia un timer di 25 minuti con display.timer. Se i comandi del gadget non sono disponibili, segui la guida https://github.com/yellowelise/muse-ink/blob/main/skills/gadget-muse-ink/SKILL.md
+<details>
+<summary><strong>Tastiera, rotellina e funzioni senza Muse</strong></summary>
 
-| Comando | Comportamento |
-| --- | --- |
-| `display.timer` | Avvia il timer visivo con `{"minutes":25}`. |
-| `display.note` | Mostra un messaggio con `{"text":"Chiama Luca"}`. |
-| `display.checklist` | Crea una lista con `{"items":"Caffè;Chiavi;Telefono"}`. |
-| `paper.show` | Accetta il parametro `page`, una stringa JSON. Visualizza la pagina e ne accoda la sincronizzazione. |
-| `paper.read` | Restituisce la pagina corrente, lo stato della sincronizzazione, la temperatura e l'umidità. Le interazioni successive si leggono con una nuova richiesta. |
+- La tastiera accetta 108 caratteri. **123 +** apre cifre e accenti. **Maiusc** cambia le maiuscole. Subito dopo **Svuota** puoi usare **Ripristina**. Le bozze di note e messaggi restano in RAM fino al salvataggio, all’invio o al riavvio. I suggerimenti hanno un campo separato.
+- **Nuova nota** e **Timer rapido** sostituiscono la pagina anche senza Muse. Dopo la prima sincronizzazione dell’orologio puoi avviare un timer visivo da 5, 15, 25 o 45 minuti. Il display si aggiorna al cambio di minuto. Il timer è silenzioso.
+- Le due direzioni della rotellina aprono la stanza e il menu. Nel menu e sulla tastiera tornano indietro. Dopo cinque minuti senza interazioni, la stanza prende il posto di note, domande e liste. Tocca **Pagina** per tornare.
+- **MUSE** e **CLOUD** mostrano connessioni indipendenti. **Aggiorna** richiede la sincronizzazione con la scrivania, che di norma avviene ogni 15 secondi.
 
-Contenuto di esempio del parametro `page` prima della serializzazione:
+</details>
 
-```json
-{"mode":"ask","title":"Cosa preparo?","items":["Briefing","Checklist","Timer"]}
+## La scrivania web
+
+[![Editor web con la stessa checklist del Paper, due voci completate e archivio](docs/images/desk.png)](https://museink.pubblica.app)
+
+Dal browser puoi inviare note, checklist, domande, timer e pagine con Ink. **Sul Paper** indica che il dispositivo ha mostrato la revisione corrente. L’archivio conserva le ultime 40 revisioni per dispositivo. Scegline una per riaprirla nell’editor.
+
+<details>
+<summary><strong>Collega il browser al tuo Paper</strong> · Mostra la schermata di abbinamento</summary>
+
+1. Sul Paper tocca **Chiedi a Muse → Collega** e attendi la conferma del server.
+2. Apri [museink.pubblica.app](https://museink.pubblica.app) e inserisci il MAC e il codice monouso di otto cifre entro tre minuti.
+3. Un nuovo abbinamento web sostituisce la sessione precedente. Puoi usare la scrivania anche prima di abbinare Meta Muse.
+
+![Pagina di abbinamento con i campi MAC e codice vuoti](docs/images/pairing.png)
+
+Entrambe le schermate web sono catture di Chromium con dati dimostrativi.
+
+</details>
+
+## Installazione
+
+> [!IMPORTANT]
+> Usa l’**M5Paper originale** con ESP32 classico rev. 3 o successiva, flash da 16 MB, PSRAM, IT8951, GT911 e SHT30. Il PaperS3 è escluso. Questa build di sviluppo tiene attivo il Wi-Fi a 2,4 GHz. Consigliamo l’alimentazione USB. La microSD è facoltativa. L’interfaccia è in italiano e l’orologio usa il fuso di Roma.
+
+### 1 · Compila e verifica
+
+Su Linux o WSL prepara ESP-IDF **v6.0.3** per `esp32`, Python 3, Ninja, curl, un compilatore C/C++ per i test e `rsvg-convert` (`librsvg2-bin` su Debian). Attiva l’ambiente ESP-IDF con il suo `export.sh`.
+
+```bash
+git clone https://github.com/yellowelise/muse-ink.git
+cd muse-ink
+bash firmware/build.sh
+bash tests/commands.sh
 ```
 
-Campi comuni: `title` (1–36 caratteri), `mode` e, facoltativamente, `mood` (`calm`, `sleep`, `busy`, `happy`). Per `note` e `home` usa `text` (fino a 240 caratteri, preferibilmente più breve nel companion). Per `list` e `ask` usa `items` (1–5 stringhe di massimo 36 caratteri). Per `focus` indica `minutes` da 1 a 120. Il campo `done` usa un bit per voce, partendo dal bit meno significativo. `answer` vale zero in attesa, poi parte da uno.
+[Lo script](firmware/build.sh) scarica versioni precise di [Muse Gadget SDK](https://github.com/facebookincubator/muse-gadget-sdk/tree/8e5cc117f2132e8d81041e47249c882fbface90d/esp32) e [M5GFX](https://github.com/m5stack/M5GFX/tree/504242a08f9f0518455596316cd83e92c66aeb10) in `~/.cache/muse-ink/v2`. Per una build pulita imposta `INK_BUILD` su una cartella vuota con percorso assoluto. L’avviso sul token mancante è previsto. Configuralo via USB dopo l’installazione.
 
-## File nella VM abbinata
+### 2 · Installa sul dispositivo
 
-Per le chat che possono scrivere file sulla VM ma non invocare un gadget, il firmware controlla ogni 7 secondi `~/MuseInk/<ID>/page.json`. ID è il suffisso di sei caratteri del nome Bluetooth. Il Paper crea e aggiorna `status.json` nella stessa directory. Il file di stato contiene la ricevuta e le istruzioni per la richiesta, senza testo degli appunti né credenziali. Il dispositivo verifica la ricevuta alla prima scrittura.
+**Verifica scheda e porta e salva una copia privata dei 16 MB di flash fuori dal progetto.** La [tabella delle partizioni](firmware/ink.csv) è specifica di Muse Ink. Per la prima installazione, con il dispositivo accessibile da Linux, sostituisci `/dev/ttyUSB0` con la tua porta.
 
-Il file di ingresso accetta una sola pagina JSON alla volta, massimo 3072 byte, con campo `id` contenente l'ora Unix in secondi come stringa di 10 cifre. Il dispositivo ignora ID già elaborati, richieste vecchie di almeno cinque minuti e richieste anticipate di oltre 30 secondi. Attendi lo stesso ID e lo stato `displayed` nella ricevuta. Le pagine seguono la stessa sincronizzazione cloud dei comandi nativi. La [guida per Muse](skills/gadget-muse-ink/SKILL.md) contiene un esempio.
+```bash
+(
+  cd "${INK_BUILD:-$HOME/.cache/muse-ink}/v2/sdk/esp32"
+  idf.py -B build-ink -p /dev/ttyUSB0 flash
+)
+```
 
-## Firmware
+In alternativa usa `esptool` con gli indirizzi in `build-ink/flash_args`. Per aggiornamenti con lo stesso layout puoi scrivere solo l’app nello slot attivo. **Preserva la partizione `ink_data`**, che contiene l’identità cloud del Paper.
 
-La configurazione è per ESP32 classico revisione 3 o successiva, flash da 16 MB, PSRAM, IT8951, GT911 e SHT30. Esclude PaperS3. È una build di sviluppo per uso da scrivania, con Wi-Fi attivo, alimentazione USB consigliata e fuso Europa/Roma. La microSD non è necessaria.
+### 3 · Configura USB e Muse
 
-1. Prepara Linux o WSL con ESP-IDF **v6.0.3**, target `esp32`, Python 3, Ninja, curl e `rsvg-convert` (pacchetto Debian `librsvg2-bin`). Attiva l'ambiente ESP-IDF con il suo `export.sh`.
-2. Esegui `bash firmware/build.sh`. Lo script scarica le revisioni fissate di Muse Gadget SDK e M5GFX in `~/.cache/muse-ink/v2`. Dopo la build, esegui `bash tests/commands.sh` per provare il parser e le risposte con lo stesso cJSON del firmware. Per una build pulita usa un percorso assoluto vuoto in `INK_BUILD`. Non inserire token in sdkconfig. L'avviso di build relativo al token mancante è previsto per la configurazione USB.
-3. Prima di installare, verifica modello e porta. Salva una copia privata della flash da 16 MB fuori dal repository. La tabella partizioni in `firmware/ink.csv` è specifica di Muse Ink. Per una prima installazione usa `idf.py -B build-ink -p /dev/ttyUSB0 flash` dalla cartella `~/.cache/muse-ink/v2/sdk/esp32` con il dispositivo accessibile a Linux, oppure usa `esptool` con gli indirizzi in `build-ink/flash_args`. Sostituisci la porta con quella della tua scheda. Un aggiornamento dello stesso layout può scrivere solo l'app nello slot attivo. **Evita di cancellare ink_data** perché contiene l'identità cloud del Paper.
-4. Genera un [token SDK](https://gadgets.muse.ai/settings/sdk-tokens) e consulta i [termini](https://gadgets.muse.ai/sdk-terms). Installa pyserial sul computer collegato via USB e usa questi comandi, attendendo il riavvio tra i due.
+Consulta i [termini SDK](https://gadgets.muse.ai/sdk-terms) e genera un [token personale](https://gadgets.muse.ai/settings/sdk-tokens). Dalla radice del progetto, usa la porta del tuo dispositivo al posto di `COM3`. Attendi il riavvio tra i due comandi di configurazione.
 
-```sh
+```bash
 python -m pip install pyserial
 python firmware/setup_usb.py COM3 muse
 python firmware/setup_usb.py COM3 wifi
 ```
 
-Lo script chiede i dati nel terminale. In alternativa la rete si configura dal pannello con Web Serial in Chrome o Edge. Il firmware aspetta la sincronizzazione dell'ora via SNTP prima della prima richiesta HTTPS. Il codice web appare dopo la conferma del server.
+[Lo script](firmware/setup_usb.py) richiede i dati nel terminale. Tieni token e password fuori dal repository. Puoi configurare il Wi-Fi anche via Web Serial dalla scrivania in Chrome o Edge su computer. Il Paper attende la sincronizzazione SNTP prima della prima richiesta HTTPS.
 
-## Backend
+Nell’app Muse abilita **Settings → Devices → Developer mode → Allow community devices**. Scegli **Add Device**, seleziona `MuseGadget-Ink-XXXXXX` e premi brevemente il centro della rotellina quando richiesto. Segui la procedura di rete proposta dal telefono. La pressione lunga è riservata alla gestione dell’abbinamento.
 
-Node.js 24 con SQLite integrato. Nessuna dipendenza npm. Avvia `node server.mjs` ed esegui `node --test tests/server.test.mjs`. In Coolify seleziona il Dockerfile, porta 3000, volume persistente su `/data`, HTTPS e una sola replica. Il controllo di salute è `GET /health`. Per ospitare il servizio su un dominio diverso modifica l'URL e il testo in `firmware/ink.cpp` e ricompila.
+## Per chi sviluppa
 
-Il dispositivo si registra al primo contatto con il MAC Wi-Fi normalizzato e una chiave casuale a 256 bit. Il server conserva l'hash della chiave. Il primo accesso è fiduciario, senza attestazione hardware. Un MAC già registrato richiede la stessa chiave. Non eliminare la partizione del Paper o il volume del server senza un piano di recupero. Il pannello usa un cookie di sessione Secure e HttpOnly valido 30 giorni. L'archivio conserva le ultime 40 revisioni per MAC, incluse le spunte. In un conflitto vince la versione già accettata dal server. L'ultima pagina sincronizzata è memorizzata sulla scheda. Modifiche offline ancora in RAM possono perdersi al riavvio.
+<details>
+<summary><strong>Comandi del gadget e formato delle pagine</strong></summary>
 
-Le pagine inviate da Muse sono copiate anche nel backend. Il database contiene pagine e telemetria in chiaro e la memoria NVS del dispositivo non è cifrata. Proteggi scheda, backup, accesso al server e volume. Il firmware usa la firma di sviluppo dell'SDK, senza attivare Secure Boot o scrivere eFuse. Prima della distribuzione a terzi servono chiavi di produzione, gestione del cambio proprietario e una procedura di recupero dell'identità.
+| Comando | Esempio o risultato |
+| --- | --- |
+| `display.timer` | `{"minutes":25}` avvia il conto alla rovescia. |
+| `display.note` | `{"text":"Chiama Luca"}` mostra una nota. |
+| `display.checklist` | `{"items":"Caffè;Chiavi;Telefono"}` crea una lista. |
+| `paper.show` | Riceve `page` come stringa JSON e accoda la sincronizzazione. |
+| `paper.read` | Legge pagina, spunte o risposta, tempo residuo, stato di sincronizzazione, temperatura e umidità. Richiamalo per vedere le modifiche successive. |
+
+Esempio del contenuto di `page` prima della serializzazione.
+
+```json
+{"mode":"ask","title":"Cosa preparo?","items":["Briefing","Checklist","Timer"]}
+```
+
+- `title` accetta da 1 a 36 caratteri. `mood` può essere `calm`, `sleep`, `busy` o `happy`.
+- `home` e `note` accettano `text` fino a 240 caratteri. Per la stanza scegli testi brevi.
+- `list` e `ask` usano `items` con 1–5 voci da massimo 36 caratteri. Nella pagina restituita, `done` usa un bit per voce a partire dal meno significativo. `answer` vale 0 in attesa, poi parte da 1.
+- `focus` accetta `minutes` da 1 a 120.
+
+[Guida del dispositivo](firmware/guide.md) · [Registrazione dei comandi](firmware/ink_register.inc) · [Validazione delle pagine](firmware/ink_commands.hpp)
+
+</details>
+
+<details>
+<summary><strong>Se Muse cerca un connettore o la risposta tarda ad arrivare</strong></summary>
+
+Verifica che **MUSE** sia **ON**. Se Muse cerca un connettore, prova a scrivere in chat questo messaggio.
+
+> Usa il mio gadget abbinato Muse Ink M5Paper. Leggi la guida con device.guide e avvia un timer di 25 minuti con display.timer. Se i comandi del gadget non sono disponibili, segui la guida https://github.com/yellowelise/muse-ink/blob/main/skills/gadget-muse-ink/SKILL.md
+
+Il Paper aggiunge al messaggio istruzioni per ricevere la risposta sul display e usa `POST /chat/stream` nella sessione SDK. Se l’invio risulta incerto o dopo 90 secondi manca ancora una nuova pagina, controlla la chat prima di riprovare. Il firmware non reinvia automaticamente i messaggi e non legge la cronologia.
+
+Per le chat con accesso ai file della VM abbinata, il Paper controlla ogni 7 secondi circa `~/MuseInk/<ID>/page.json`. L’ID è il suffisso di sei caratteri del nome Bluetooth. Invia una pagina alla volta, entro 3072 byte, con campo `id` contenente l’ora Unix in secondi come stringa di 10 cifre. Il Paper ignora gli ID già elaborati, le richieste vecchie di almeno cinque minuti e quelle anticipate di oltre 30 secondi. Attendi lo stesso ID e lo stato `displayed` in `status.json`. La ricevuta omette appunti e credenziali. [Esempio per la VM](skills/gadget-muse-ink/SKILL.md)
+
+</details>
+
+<details>
+<summary><strong>Server multiutente, Docker e Coolify</strong></summary>
+
+Usa Node.js 24 con SQLite integrato. Non ci sono dipendenze npm. Dalla radice del progetto esegui i test e avvia il server.
+
+```bash
+node --test tests/server.test.mjs
+node server.mjs
+```
+
+In Coolify usa il [Dockerfile](Dockerfile), una replica, porta `3000`, HTTPS e un volume persistente su `/data`. Il controllo di salute è `GET /health`. Per cambiare dominio aggiorna URL ed etichetta in [ink.cpp](firmware/ink.cpp) e ricompila il firmware. In locale puoi impostare `PORT` e `INK_DB` per scegliere porta e file SQLite.
+
+</details>
+
+### Dati e limiti della build
+
+Il backend riceve le pagine sincronizzate, incluse le risposte di Muse. Le bozze restano sul dispositivo. Database e memoria NVS sono in chiaro. Proteggi scheda, backup e volume del server.
+
+Il primo accesso associa il MAC Wi-Fi normalizzato a una chiave casuale da 256 bit. Il server conserva l’hash della chiave. La prima registrazione si basa sulla fiducia, senza attestazione hardware. Il browser usa un cookie `Secure` e `HttpOnly` valido 30 giorni. In caso di conflitto prevale la revisione già accettata dal server. Il Paper conserva l’ultima pagina sincronizzata. Un riavvio può perdere modifiche offline ancora in RAM.
+
+La build usa la firma di sviluppo dell’SDK, senza attivare Secure Boot o scrivere eFuse. Prima della distribuzione a terzi servono chiavi di produzione e procedure per recuperare l’identità del dispositivo o trasferirne la proprietà.
+
+---
+
+[English](README.en.md) · [Scrivania](https://museink.pubblica.app) · [Firmware](firmware/) · [Test](tests/)
